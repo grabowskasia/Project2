@@ -6,6 +6,7 @@ import streamlit as st
 import pandas as pd
 import os
 import sys
+import shutil
 
 # dodaj folder src do ścieżki
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -42,7 +43,7 @@ page = st.sidebar.radio(
     ["Dashboard", "Import danych (HUBA)", "Przeglądanie i filtrowanie", "Analiza przeżycia", "Log importu"],
 )
 
-# Dashboard
+# dashboard
 if page == "Dashboard":
     st.title("Dashboard")
     st.markdown("Przegląd danych w bazie.")
@@ -78,29 +79,105 @@ if page == "Dashboard":
 # import danych (HUBA)
 
 elif page == "Import danych (HUBA)":
-    st.title("Import danych - moduł HUBA")
-    st.markdown(
-        "Umieść pliki TSV/CSV w folderze **`input/`** względem katalogu projektu, "
-        "a następnie uruchom przetwarzanie."
+    st.title("Import danych — moduł HUBA")
+
+    import_mode = st.radio(
+        "Wybierz sposób importu",
+        ["📁 Wskaż folder z plikami", "📄 Wgraj pliki pojedynczo"],
+        horizontal=True,
     )
 
-    input_path = st.text_input("Ścieżka do folderu wejściowego", value="input")
+    # folder z plikami
+    if import_mode == "📁 Wskaż folder z plikami":
+        st.markdown("Podaj ścieżkę do folderu zawierającego pliki TSV/CSV.")
+        input_path = st.text_input("Ścieżka do folderu wejściowego", value="input")
 
-    if st.button("▶ Uruchom HUBA", type="primary"):
-        if not os.path.exists(input_path):
-            st.error(f"Folder nie istnieje: {input_path}")
-        else:
-            with st.spinner("HUBA przetwarza dane..."):
+        if st.button("▶ Uruchom HUBA", type="primary", key="huba_folder"):
+            if not os.path.exists(input_path):
+                st.error(f"Folder nie istnieje: {input_path}")
+            else:
                 log_path = "output/huba_log.txt"
-                run_huba(input_path=input_path, output_log_path=log_path)
+                with st.spinner("HUBA przetwarza dane..."):
+                    run_huba(input_path=input_path, output_log_path=log_path)
 
-            st.success("Import zakończony!")
+                st.success("Import zakończony!")
 
-            if os.path.exists(log_path):
-                with open(log_path, encoding="utf-8") as f:
-                    log_content = f.read()
-                st.subheader("Log przetwarzania")
-                st.code(log_content, language="text")
+                if os.path.exists(log_path):
+                    with open(log_path, encoding="utf-8") as f:
+                        log_content = f.read()
+                    st.subheader("Log przetwarzania")
+                    st.code(log_content, language="text")
+
+    # pojedyncze pliki
+    else:
+        st.markdown("Wgraj pliki TSV/CSV z danymi klinicznymi.")
+
+        if "uploaded_files" not in st.session_state:
+            st.session_state.uploaded_files = []
+
+        # wyświetlanie już dodanych plików
+        if st.session_state.uploaded_files:
+            st.subheader(f"Dodane pliki ({len(st.session_state.uploaded_files)})")
+            for i, uf in enumerate(st.session_state.uploaded_files):
+                col1, col2 = st.columns([4, 1])
+                col1.markdown(f"📄 **{uf['name']}** ({uf['size']:.0f} KB)")
+                if col2.button("✕ Usuń", key=f"remove_{i}"):
+                    st.session_state.uploaded_files.pop(i)
+                    st.rerun()
+            st.markdown("---")
+
+        # dodanie kolejnego pliku
+        new_file = st.file_uploader(
+            "Dodaj plik (TSV lub CSV)",
+            type=["tsv", "csv"],
+            key=f"uploader_{len(st.session_state.uploaded_files)}",
+        )
+
+        if new_file is not None:
+            existing_names = [uf["name"] for uf in st.session_state.uploaded_files]
+            if new_file.name not in existing_names:
+                st.session_state.uploaded_files.append({
+                    "name": new_file.name,
+                    "size": new_file.size / 1024,
+                    "data": new_file.getvalue(),
+                })
+                st.rerun()
+            else:
+                st.warning(f"Plik **{new_file.name}** został już dodany.")
+
+        # uruchomienie HUBA
+        if st.session_state.uploaded_files:
+            st.markdown("---")
+            if st.button("Uruchom HUBA", type="primary", key="huba_upload"):
+                # czuszczenie folderu tymczasowego przed zapisaniem
+                temp_input = "input/_uploaded"
+                if os.path.exists(temp_input):
+                    shutil.rmtree(temp_input)
+                os.makedirs(temp_input, exist_ok=True)
+
+                # zapisanie tylko wgranych plików
+                for uf in st.session_state.uploaded_files:
+                    filepath = os.path.join(temp_input, uf["name"])
+                    with open(filepath, "wb") as out:
+                        out.write(uf["data"])
+
+                files_count = len(st.session_state.uploaded_files)
+                log_path = "output/huba_log.txt"
+
+                with st.spinner("HUBA przetwarza dane..."):
+                    run_huba(input_path=temp_input, output_log_path=log_path)
+
+                # czyszczenie po imporcie
+                shutil.rmtree(temp_input)
+                st.session_state.uploaded_files = []
+
+                st.success(f"Import zakończony! Przetworzono {files_count} plik(ów).")
+
+                if os.path.exists(log_path):
+                    with open(log_path, encoding="utf-8") as lf:
+                        log_content = lf.read()
+                    st.subheader("Log przetwarzania")
+                    st.code(log_content, language="text")
 
 # przeglądanie i filtrowanie
 
@@ -140,7 +217,7 @@ elif page == "Przeglądanie i filtrowanie":
         st.markdown(f"**Znaleziono {len(df)} rekordów**")
         st.dataframe(df, use_container_width=True)
 
-        # Eksport do CSV
+        # eksport do CSV
         csv = df.to_csv(index=False).encode("utf-8")
         st.download_button(
             label="⬇ Pobierz wyniki jako CSV",
