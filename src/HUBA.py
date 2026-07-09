@@ -234,5 +234,5 @@ def run_huba(input_path: str, output_log_path: str = "output/huba_log.txt"):
     print(f"{'='*60}\n")
 
 
-if __name__ == "__main__":
-    run_huba(input_path="temp") # path to directory
+# if __name__ == "__main__":
+#    run_huba(input_path="temp") # path to directory
