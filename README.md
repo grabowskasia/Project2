@@ -20,7 +20,31 @@ oncology-data-system/
 │   └── app.py               # UI (Streamlit)
 └── README.md
 ```
+## Część integracyjna — opis wykonanych działań
 
+Dane wejściowe pochodzą z publicznej bazy cBioPortal — plik z danymi klinicznymi zbioru MSK Breast Cancer 2025 (3879 próbek, 25 kolumn oryginalnie).
+
+**Napotkane problemy w danych źródłowych:**
+- Niespójne zapisy tej samej wartości, np. kolumna Sex zawierała jednocześnie "Female", "FEMALE" i "female"
+- Niespójne kodowanie statusu przeżycia — wartości typu "1:DECEASED" i "0:LIVING" zamiast czytelnych etykiet
+- Kolumny techniczne bez wartości analitycznej — np. Study ID i Sample Class miały jedną, identyczną wartość dla wszystkich 3879 wierszy
+- Kolumny zduplikowane semantycznie — np. MSI Comment powielał informację już zawartą w MSI Type, a Oncotree Code był skróconą wersją Cancer Type Detailed
+- Znaczące braki danych w niektórych kolumnach, np. Metastatic Site było puste dla prawie połowy próbek (pacjenci bez przerzutów)
+- Ryzyko zduplikowania danych przy wielokrotnym imporcie tego samego pliku
+
+**Zastosowane rozwiązania:**
+- Standaryzacja wartości poprzez mapowanie do jednej spójnej formy dla każdej niespójnej kolumny
+- Automatyczne wykrywanie i usuwanie kolumn z tylko jedną unikalną wartością w całym zbiorze
+- Ograniczenie zbioru kolumn do zdefiniowanej listy kolumn istotnych analitycznie i klinicznie
+- Usuwanie duplikatów na podstawie unikalnego identyfikatora próbki (Sample ID)
+- Sprawdzanie przed zapisem do bazy, czy dany rekord już istnieje — ponowny import tego samego pliku nie powoduje duplikacji ani błędu
+- Pełne logowanie każdego etapu przetwarzania (wykryte problemy, wykonane zmiany, liczba załadowanych i pominiętych rekordów) zapisywane zarówno do bazy danych (tabela audytowa), jak i do pliku tekstowego z logiem
+
+System obsługuje wiele plików jednocześnie — automatycznie skanuje wskazany folder wraz z podfolderami i przetwarza każdy znaleziony plik TSV/CSV niezależnie, kontynuując pracę nawet jeśli jeden z plików zawiera błąd.
+
+Testowo sprawdzono również innych zbiorów danych z cBioPortal — plik został przetworzony przez HUBA bez żadnych zmian w kodzie, co potwierdza że moduł integracyjny nie jest napisany pod jeden konkretny zbiór danych.
+
+```
 ## Instalacja i uruchomienie
 
 1. Zainstaluj wymagane biblioteki:
